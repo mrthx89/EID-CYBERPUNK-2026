@@ -8,6 +8,8 @@ import { GoogleGenAI } from "@google/genai";
 import { motion, AnimatePresence } from 'motion/react';
 import { Moon, Star, Clock, Zap, Camera, Share2, Download, RefreshCw } from 'lucide-react';
 
+import { get, set, del } from 'idb-keyval';
+
 // Initialize Gemini AI
 const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
 
@@ -30,30 +32,55 @@ export default function App() {
   const [colorPalette, setColorPalette] = useState<ColorPalette>('Neon Green & Purple');
   const [customText, setCustomText] = useState<string>('EID MUBARAK 2026');
 
-  // History State with LocalStorage persistence
-  const [history, setHistory] = useState<{ url: string, config: string, timestamp: number }[]>(() => {
-    const saved = localStorage.getItem('eid_cyberpunk_history');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [historyLoading, setHistoryLoading] = useState(true);
+ 
+  // History State (Using IndexedDB via idb-keyval for large base64 storage)
+  const [history, setHistory] = useState<{ url: string, config: string, timestamp: number }[]>([]);
+  
   const [generationCount, setGenerationCount] = useState(() => {
     const saved = localStorage.getItem('eid_cyberpunk_count');
     return saved ? parseInt(saved, 10) : 0;
   });
 
-  // Persist to LocalStorage
+  // Persist Count to LocalStorage
   useEffect(() => {
-    localStorage.setItem('eid_cyberpunk_history', JSON.stringify(history));
     localStorage.setItem('eid_cyberpunk_count', generationCount.toString());
-  }, [history, generationCount]);
+  }, [generationCount]);
 
-  const clearHistory = () => {
-    if (window.confirm('Clear all stored visions from temporary archive?')) {
+  const clearHistory = async () => {
+    if (window.confirm('Clear all stored visions from permanent local archive?')) {
       setHistory([]);
       setGenerationCount(0);
-      localStorage.removeItem('eid_cyberpunk_history');
       localStorage.removeItem('eid_cyberpunk_count');
+      await del('eid_cyberpunk_history');
     }
   };
+
+  // Load History from IndexedDB on mount
+  useEffect(() => {
+    const loadHistory = async () => {
+      try {
+        const savedHistory = await get('eid_cyberpunk_history');
+        if (savedHistory) {
+          setHistory(savedHistory);
+        }
+      } catch (err) {
+        console.error("Failed to load history from IndexedDB:", err);
+      } finally {
+        setHistoryLoading(false);
+      }
+    };
+    loadHistory();
+  }, []);
+
+  // Persist History to IndexedDB whenever it changes
+  useEffect(() => {
+    if (!historyLoading) {
+      set('eid_cyberpunk_history', history).catch(err => {
+        console.error("Failed to save history to IndexedDB:", err);
+      });
+    }
+  }, [history, historyLoading]);
 
   // Countdown logic
   useEffect(() => {
@@ -94,7 +121,12 @@ export default function App() {
         },
       });
 
-      for (const part of response.candidates?.[0]?.content?.parts || []) {
+      if (!response.candidates?.[0]?.content?.parts) {
+        throw new Error("No image data received from the neural network.");
+      }
+
+      let foundImage = false;
+      for (const part of response.candidates[0].content.parts) {
         if (part.inlineData) {
           const base64Data = part.inlineData.data;
           const newUrl = `data:image/png;base64,${base64Data}`;
@@ -103,20 +135,21 @@ export default function App() {
           // Update History and Count
           setHistory(prev => [{ url: newUrl, config: configStr, timestamp: Date.now() }, ...prev]);
           setGenerationCount(prev => prev + 1);
+          foundImage = true;
           break;
         }
       }
-    } catch (err) {
+
+      if (!foundImage) {
+        throw new Error("Image part missing in response.");
+      }
+    } catch (err: any) {
       console.error("Error generating image:", err);
-      setError("Failed to generate futuristic vision. Please try again.");
+      setError(err.message || "Failed to generate futuristic vision. Please try again.");
     } finally {
       setLoading(false);
     }
   }, [subgenre, detailLevel, colorPalette, customText]);
-
-  useEffect(() => {
-    generateEidImage();
-  }, []); // Initial generation only
 
   return (
     <div className="min-h-screen bg-cyber-bg overflow-x-hidden selection:bg-cyber-green selection:text-black">
@@ -299,26 +332,47 @@ export default function App() {
                 </div>
               </div>
             ) : error ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center">
-                <p className="text-red-400 font-mono mb-4">{error}</p>
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center bg-cyber-bg/60 backdrop-blur-md">
+                <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center mb-4">
+                  <Zap className="text-red-400" size={24} />
+                </div>
+                <p className="text-red-400 font-mono text-xs mb-6 max-w-sm">{error}</p>
                 <button 
                   onClick={generateEidImage}
-                  className="px-6 py-2 bg-cyber-green/20 border border-cyber-green text-cyber-green rounded-full font-mono text-sm hover:bg-cyber-green hover:text-black transition-all"
+                  className="px-6 py-2 bg-red-500/20 border border-red-500 text-red-400 rounded-lg font-mono text-xs hover:bg-red-500 hover:text-white transition-all"
                 >
-                  RETRY INITIALIZATION
+                  RETRY PROTOCOL
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center bg-cyber-bg/40 backdrop-blur-sm">
+                <div className="w-20 h-20 rounded-full border-2 border-dashed border-cyber-green/30 flex items-center justify-center mb-6 animate-pulse">
+                  <Zap className="text-cyber-green/50" size={32} />
+                </div>
+                <h3 className="text-xl font-display font-bold text-white mb-2 uppercase tracking-widest">System Ready</h3>
+                <p className="text-sm text-white/40 font-mono max-w-xs mb-8">
+                  Configure your vision parameters and initialize the neural generation protocol.
+                </p>
+                <button 
+                  onClick={generateEidImage}
+                  className="px-8 py-3 bg-cyber-green/10 border border-cyber-green text-cyber-green rounded-xl font-display font-bold hover:bg-cyber-green hover:text-black transition-all"
+                >
+                  INITIALIZE VISION
+                </button>
+              </div>
+            )}
 
             {/* Overlay Controls */}
-            <div className="absolute bottom-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-green hover:text-black transition-all">
-                <Download size={18} />
-              </button>
-              <button className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-purple hover:text-white transition-all">
-                <Share2 size={18} />
-              </button>
-            </div>
+            {imageUrl && (
+              <div className="absolute bottom-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-green hover:text-black transition-all">
+                  <Download size={18} />
+                </button>
+                <button className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-purple hover:text-white transition-all">
+                  <Share2 size={18} />
+                </button>
+              </div>
+            )}
           </motion.div>
 
           {/* Decorative Elements */}
@@ -326,8 +380,8 @@ export default function App() {
           <div className="absolute -bottom-4 -right-4 w-12 h-12 border-b-2 border-r-2 border-cyber-green rounded-br-xl pointer-events-none" />
         </div>
 
-        {/* History / Temp Storage Section */}
-        {history.length > 0 && (
+        {/* History / Permanent Local Storage Section */}
+        {!historyLoading && history.length > 0 && (
           <motion.section 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -336,17 +390,17 @@ export default function App() {
             <div className="flex items-center justify-between mb-8 border-b border-white/10 pb-4">
               <div className="flex items-center gap-3">
                 <Clock size={20} className="text-cyber-cyan" />
-                <h2 className="font-display text-xl uppercase tracking-widest">Vision Archive</h2>
+                <h2 className="font-display text-xl uppercase tracking-widest">Permanent Archive</h2>
               </div>
               <div className="flex items-center gap-6">
                 <button 
                   onClick={clearHistory}
                   className="text-[10px] font-mono text-red-400/60 hover:text-red-400 uppercase tracking-widest transition-colors"
                 >
-                  [ CLEAR_ARCHIVE ]
+                  [ PURGE_ARCHIVE ]
                 </button>
                 <span className="text-[10px] font-mono text-white/40 uppercase tracking-widest">
-                  Total Stored: {history.length}
+                  Stored Locally: {history.length} UNITS
                 </span>
               </div>
             </div>
@@ -377,6 +431,13 @@ export default function App() {
               </AnimatePresence>
             </div>
           </motion.section>
+        )}
+
+        {historyLoading && (
+          <div className="w-full mb-16 flex items-center justify-center py-12 border border-dashed border-white/10 rounded-3xl">
+            <RefreshCw className="text-cyber-cyan animate-spin mr-3" size={16} />
+            <span className="font-mono text-[10px] text-white/40 uppercase tracking-widest">Syncing Local Archive...</span>
+          </div>
         )}
 
         {/* Features Section */}
