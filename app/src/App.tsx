@@ -6,22 +6,27 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { GoogleGenAI } from "@google/genai";
 import { motion, AnimatePresence } from 'motion/react';
-import { Moon, Star, Clock, Zap, Camera, Share2, Download, RefreshCw, Globe } from 'lucide-react';
+import { Moon, Star, Clock, Zap, Camera, Share2, Download, RefreshCw, Globe, Linkedin, Github, MessageCircle } from 'lucide-react';
 
 // Initialize Gemini AI
 const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
-
-const EID_DATE = new Date('2026-03-21T00:00:00');
 
 // Vision Configuration Types
 type Subgenre = 'Classic Cyberpunk' | 'Post-Cyberpunk' | 'Solarpunk Hybrid' | 'Dark Synthwave';
 type DetailLevel = 'Minimalist' | 'Detailed' | 'Ultra-Detailed' | 'Hyper-Realistic';
 type ColorPalette = 'Neon Green & Purple' | 'Blue & Pink' | 'Gold & Black' | 'Crimson & Chrome';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') || '';
+const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
+const SOCIAL_LINKS = {
+  linkedin: 'https://www.linkedin.com/in/yanto-hariyono-64b3a6a3',
+  github: 'https://github.com/mrthx89/EID-CYBERPUNK-2026',
+  whatsapp: 'https://wa.me/6285159606023',
+};
+
 export default function App() {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
   const [error, setError] = useState<string | null>(null);
 
   // Vision Config State
@@ -36,34 +41,69 @@ export default function App() {
   const [history, setHistory] = useState<{ url: string, timestamp: number, config?: string }[]>([]);
   const [generationCount, setGenerationCount] = useState(0);
 
-  // Load History and Stats from Server on mount
-  const loadGlobalData = async () => {
+  // Load history + global count from server and keep fallback behavior robust.
+  const loadGlobalData = useCallback(async () => {
     try {
       setHistoryLoading(true);
       const [imagesRes, statsRes] = await Promise.all([
-        fetch('/api/images'),
-        fetch('/api/stats')
+        fetch(apiUrl('/api/images')),
+        fetch(apiUrl('/api/stats'))
       ]);
+      let imageCountFallback: number | null = null;
       
       if (imagesRes.ok) {
         const images = await imagesRes.json();
-        setHistory(images);
+        if (Array.isArray(images)) {
+          const normalizedImages = images.map((item) => {
+            const rawUrl = String(item?.url || '');
+            const url = rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
+              ? rawUrl
+              : apiUrl(rawUrl);
+            return { ...item, url };
+          });
+
+          setHistory(normalizedImages);
+          imageCountFallback = normalizedImages.length;
+        }
       }
       
       if (statsRes.ok) {
         const stats = await statsRes.json();
-        setGenerationCount(stats.count);
+        const statsCount = Number(stats?.count);
+        if (Number.isFinite(statsCount)) {
+          setGenerationCount(statsCount);
+        } else if (imageCountFallback !== null) {
+          setGenerationCount(imageCountFallback);
+        }
+      } else if (imageCountFallback !== null) {
+        setGenerationCount(imageCountFallback);
       }
     } catch (err) {
       console.error("Failed to load global archive:", err);
+      setHistory([]);
+      setGenerationCount(0);
     } finally {
       setHistoryLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadGlobalData();
-  }, []);
+
+    const refreshInterval = setInterval(() => {
+      loadGlobalData();
+    }, 10000);
+
+    const handleFocus = () => {
+      loadGlobalData();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      clearInterval(refreshInterval);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [loadGlobalData]);
 
   const handleDownload = () => {
     if (!imageUrl) return;
@@ -99,25 +139,6 @@ export default function App() {
     }
   };
 
-  // Countdown logic
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const now = new Date();
-      const difference = EID_DATE.getTime() - now.getTime();
-
-      if (difference > 0) {
-        setTimeLeft({
-          days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-          hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-          minutes: Math.floor((difference / 1000 / 60) % 60),
-          seconds: Math.floor((difference / 1000) % 60)
-        });
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
-
   const generateEidImage = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -152,11 +173,14 @@ export default function App() {
           // Save to Server
           const timestamp = Date.now();
           try {
-            await fetch('/api/save-image', {
+            const saveRes = await fetch(apiUrl('/api/save-image'), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ image: newUrl, config: configStr, timestamp })
             });
+            if (!saveRes.ok) {
+              throw new Error(`Save API failed with status ${saveRes.status}`);
+            }
             // Refresh global data
             loadGlobalData();
           } catch (err) {
@@ -177,7 +201,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [subgenre, detailLevel, colorPalette, customText]);
+  }, [subgenre, detailLevel, colorPalette, customText, loadGlobalData]);
 
   return (
     <div className="min-h-screen bg-cyber-bg overflow-x-hidden selection:bg-cyber-green selection:text-black">
@@ -214,38 +238,27 @@ export default function App() {
           </div>
         </motion.header>
 
-        {/* Countdown Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-12 w-full max-w-3xl">
-          {[
-            { label: 'DAYS', value: timeLeft.days },
-            { label: 'HOURS', value: timeLeft.hours },
-            { label: 'MINUTES', value: timeLeft.minutes },
-            { label: 'SECONDS', value: timeLeft.seconds },
-          ].map((item, idx) => (
-            <motion.div 
-              key={item.label}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: idx * 0.1 }}
-              className="glass-panel p-6 rounded-2xl flex flex-col items-center justify-center cyber-border"
-            >
-              <span className="text-4xl md:text-5xl font-display font-bold text-white mb-1">
-                {String(item.value).padStart(2, '0')}
-              </span>
-              <span className="text-[10px] font-mono text-cyber-green tracking-[0.2em]">
-                {item.label}
-              </span>
-            </motion.div>
-          ))}
-        </div>
+        {/* Eid Greeting */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="w-full max-w-3xl mb-12 glass-panel p-8 rounded-2xl cyber-border text-center"
+        >
+          <p className="font-display text-2xl md:text-3xl text-cyber-green cyber-glow-green tracking-wide">
+            Selamat Hari Raya Idul Fitri 1447H
+          </p>
+          <p className="mt-3 text-white/60 font-mono text-xs md:text-sm tracking-widest uppercase">
+            Taqabballahu minna wa minkum
+          </p>
+        </motion.div>
 
         {/* Data Log Section */}
         <motion.div 
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="w-full max-w-4xl glass-panel p-4 rounded-xl border border-white/5 mb-16 flex items-center justify-between font-mono text-[10px] tracking-widest text-white/40"
+          className="w-full max-w-4xl glass-panel p-4 rounded-xl border border-white/5 mb-16 flex flex-col md:flex-row md:items-center md:justify-between gap-3 font-mono text-[9px] sm:text-[10px] tracking-widest text-white/40"
         >
-          <div className="flex gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-6 w-full md:w-auto">
             <div className="flex gap-2">
               <span className="text-cyber-green">STATUS:</span>
               <span className="text-white/60">ONLINE</span>
@@ -259,7 +272,7 @@ export default function App() {
               <span className="text-white/60">{history.length} UNITS</span>
             </div>
           </div>
-          <div className="italic">
+          <div className="italic w-full md:w-auto text-left md:text-right break-words">
             LAST_SYNC: {new Date().toLocaleTimeString()}
           </div>
         </motion.div>
@@ -495,8 +508,19 @@ export default function App() {
 
         {/* Footer */}
         <footer className="mt-24 pt-8 border-t border-white/5 w-full text-center text-[10px] font-mono text-white/30 tracking-widest uppercase">
-          <p>© 2026 YH-DEV // ALL RIGHTS RESERVED</p>
+          <p>©2026 <a href="https://yhdev.click" target="_blank" rel="noreferrer" className="text-cyber-green hover:text-cyber-cyan transition-colors">YH-DEV</a> // ALL RIGHTS RESERVED</p>
           <p className="mt-2">ENCRYPTED CONNECTION SECURE</p>
+          <div className="mt-4 flex items-center justify-center gap-4">
+            <a href={SOCIAL_LINKS.linkedin} target="_blank" rel="noreferrer" aria-label="LinkedIn" className="text-white/60 hover:text-cyber-cyan transition-colors">
+              <Linkedin size={16} />
+            </a>
+            <a href={SOCIAL_LINKS.github} target="_blank" rel="noreferrer" aria-label="GitHub" className="text-white/60 hover:text-cyber-green transition-colors">
+              <Github size={16} />
+            </a>
+            <a href={SOCIAL_LINKS.whatsapp} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="text-white/60 hover:text-cyber-purple transition-colors">
+              <MessageCircle size={16} />
+            </a>
+          </div>
         </footer>
       </main>
     </div>

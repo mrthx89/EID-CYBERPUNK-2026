@@ -1,0 +1,85 @@
+@{
+    ViewData["Title"] = "Eid Cyberpunk 2026";
+}
+
+<main class="page">
+    <section class="panel hero">
+        <p class="badge">System Active: Eid 2026</p>
+        <h1>EID <span>CYBERPUNK</span></h1>
+        <p class="subtitle">Celebrating tradition in the neon glow of the future.</p>
+    </section>
+
+    <section class="panel status-grid" id="countdown">
+        <article>
+            <h2 id="days">00</h2>
+            <p>DAYS</p>
+        </article>
+        <article>
+            <h2 id="hours">00</h2>
+            <p>HOURS</p>
+        </article>
+        <article>
+            <h2 id="minutes">00</h2>
+            <p>MINUTES</p>
+        </article>
+        <article>
+            <h2 id="seconds">00</h2>
+            <p>SECONDS</p>
+        </article>
+    </section>
+
+    <section class="panel status-log">
+        <p><strong>STATUS:</strong> ONLINE</p>
+        <p><strong>GLOBAL_GENERATIONS:</strong> <span id="generationCount">0</span></p>
+        <p><strong>GLOBAL_ARCHIVE:</strong> <span id="archiveCount">0</span> UNITS</p>
+    </section>
+
+    <section class="panel form-panel">
+        <h2>Vision Configuration</h2>
+        <div class="grid">
+            <label>
+                Custom Message
+                <input id="customText" value="EID MUBARAK 2026" />
+            </label>
+            <label>
+                Subgenre
+                <select id="subgenre">
+                    <option>Classic Cyberpunk</option>
+                    <option>Post-Cyberpunk</option>
+                    <option>Solarpunk Hybrid</option>
+                    <option>Dark Synthwave</option>
+                </select>
+            </label>
+            <label>
+                Detail Level
+                <select id="detailLevel">
+                    <option>Minimalist</option>
+                    <option>Detailed</option>
+                    <option selected>Ultra-Detailed</option>
+                    <option>Hyper-Realistic</option>
+                </select>
+            </label>
+            <label>
+                Color Palette
+                <select id="colorPalette">
+                    <option selected>Neon Green & Purple</option>
+                    <option>Blue & Pink</option>
+                    <option>Gold & Black</option>
+                    <option>Crimson & Chrome</option>
+                </select>
+            </label>
+        </div>
+        <button id="generateButton" type="button">GENERATE VISION</button>
+        <p id="errorText" class="error"></p>
+    </section>
+
+    <section class="panel visual-panel">
+        <img id="generatedImage" alt="Generated Eid Cyberpunk" />
+        <p id="placeholderText">Image will appear here after generation.</p>
+    </section>
+
+    <section class="panel">
+        <h2>Global Archive</h2>
+        <div class="archive" id="archiveGrid"></div>
+    </section>
+</main>
