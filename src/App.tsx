@@ -6,9 +6,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { GoogleGenAI } from "@google/genai";
 import { motion, AnimatePresence } from 'motion/react';
-import { Moon, Star, Clock, Zap, Camera, Share2, Download, RefreshCw } from 'lucide-react';
-
-import { get, set, del } from 'idb-keyval';
+import { Moon, Star, Clock, Zap, Camera, Share2, Download, RefreshCw, Globe } from 'lucide-react';
 
 // Initialize Gemini AI
 const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
@@ -34,53 +32,72 @@ export default function App() {
 
   const [historyLoading, setHistoryLoading] = useState(true);
  
-  // History State (Using IndexedDB via idb-keyval for large base64 storage)
-  const [history, setHistory] = useState<{ url: string, config: string, timestamp: number }[]>([]);
-  
-  const [generationCount, setGenerationCount] = useState(() => {
-    const saved = localStorage.getItem('eid_cyberpunk_count');
-    return saved ? parseInt(saved, 10) : 0;
-  });
+  // History State (Global Archive from Server)
+  const [history, setHistory] = useState<{ url: string, timestamp: number, config?: string }[]>([]);
+  const [generationCount, setGenerationCount] = useState(0);
 
-  // Persist Count to LocalStorage
-  useEffect(() => {
-    localStorage.setItem('eid_cyberpunk_count', generationCount.toString());
-  }, [generationCount]);
-
-  const clearHistory = async () => {
-    if (window.confirm('Clear all stored visions from permanent local archive?')) {
-      setHistory([]);
-      setGenerationCount(0);
-      localStorage.removeItem('eid_cyberpunk_count');
-      await del('eid_cyberpunk_history');
+  // Load History and Stats from Server on mount
+  const loadGlobalData = async () => {
+    try {
+      setHistoryLoading(true);
+      const [imagesRes, statsRes] = await Promise.all([
+        fetch('/api/images'),
+        fetch('/api/stats')
+      ]);
+      
+      if (imagesRes.ok) {
+        const images = await imagesRes.json();
+        setHistory(images);
+      }
+      
+      if (statsRes.ok) {
+        const stats = await statsRes.json();
+        setGenerationCount(stats.count);
+      }
+    } catch (err) {
+      console.error("Failed to load global archive:", err);
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
-  // Load History from IndexedDB on mount
   useEffect(() => {
-    const loadHistory = async () => {
-      try {
-        const savedHistory = await get('eid_cyberpunk_history');
-        if (savedHistory) {
-          setHistory(savedHistory);
-        }
-      } catch (err) {
-        console.error("Failed to load history from IndexedDB:", err);
-      } finally {
-        setHistoryLoading(false);
-      }
-    };
-    loadHistory();
+    loadGlobalData();
   }, []);
 
-  // Persist History to IndexedDB whenever it changes
-  useEffect(() => {
-    if (!historyLoading) {
-      set('eid_cyberpunk_history', history).catch(err => {
-        console.error("Failed to save history to IndexedDB:", err);
-      });
+  const handleDownload = () => {
+    if (!imageUrl) return;
+    const link = document.createElement('a');
+    link.href = imageUrl;
+    link.download = `eid-cyberpunk-${Date.now()}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleShare = async () => {
+    if (!imageUrl) return;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'Eid Cyberpunk 2026',
+          text: 'Check out this futuristic Eid vision I generated!',
+          url: window.location.href,
+        });
+      } else {
+        await navigator.clipboard.writeText(window.location.href);
+        alert('Link copied to clipboard!');
+      }
+    } catch (err) {
+      console.error("Share failed:", err);
     }
-  }, [history, historyLoading]);
+  };
+
+  const clearHistory = async () => {
+    if (window.confirm('Note: This will only clear your local view. Server files remain for the global archive.')) {
+      setHistory([]);
+    }
+  };
 
   // Countdown logic
   useEffect(() => {
@@ -132,9 +149,20 @@ export default function App() {
           const newUrl = `data:image/png;base64,${base64Data}`;
           setImageUrl(newUrl);
           
-          // Update History and Count
-          setHistory(prev => [{ url: newUrl, config: configStr, timestamp: Date.now() }, ...prev]);
-          setGenerationCount(prev => prev + 1);
+          // Save to Server
+          const timestamp = Date.now();
+          try {
+            await fetch('/api/save-image', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ image: newUrl, config: configStr, timestamp })
+            });
+            // Refresh global data
+            loadGlobalData();
+          } catch (err) {
+            console.error("Failed to save to server:", err);
+          }
+          
           foundImage = true;
           break;
         }
@@ -223,11 +251,11 @@ export default function App() {
               <span className="text-white/60">ONLINE</span>
             </div>
             <div className="flex gap-2">
-              <span className="text-cyber-cyan">TOTAL_GENERATIONS:</span>
+              <span className="text-cyber-cyan">GLOBAL_GENERATIONS:</span>
               <span className="text-white/60">{generationCount}</span>
             </div>
             <div className="flex gap-2">
-              <span className="text-cyber-purple">ARCHIVE_SIZE:</span>
+              <span className="text-cyber-purple">GLOBAL_ARCHIVE:</span>
               <span className="text-white/60">{history.length} UNITS</span>
             </div>
           </div>
@@ -365,10 +393,16 @@ export default function App() {
             {/* Overlay Controls */}
             {imageUrl && (
               <div className="absolute bottom-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-green hover:text-black transition-all">
+                <button 
+                  onClick={handleDownload}
+                  className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-green hover:text-black transition-all"
+                >
                   <Download size={18} />
                 </button>
-                <button className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-purple hover:text-white transition-all">
+                <button 
+                  onClick={handleShare}
+                  className="p-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-cyber-purple hover:text-white transition-all"
+                >
                   <Share2 size={18} />
                 </button>
               </div>
@@ -380,7 +414,7 @@ export default function App() {
           <div className="absolute -bottom-4 -right-4 w-12 h-12 border-b-2 border-r-2 border-cyber-green rounded-br-xl pointer-events-none" />
         </div>
 
-        {/* History / Permanent Local Storage Section */}
+        {/* History / Global Archive Section */}
         {!historyLoading && history.length > 0 && (
           <motion.section 
             initial={{ opacity: 0 }}
@@ -389,18 +423,18 @@ export default function App() {
           >
             <div className="flex items-center justify-between mb-8 border-b border-white/10 pb-4">
               <div className="flex items-center gap-3">
-                <Clock size={20} className="text-cyber-cyan" />
-                <h2 className="font-display text-xl uppercase tracking-widest">Permanent Archive</h2>
+                <Globe size={20} className="text-cyber-cyan" />
+                <h2 className="font-display text-xl uppercase tracking-widest">Global Archive</h2>
               </div>
               <div className="flex items-center gap-6">
                 <button 
                   onClick={clearHistory}
-                  className="text-[10px] font-mono text-red-400/60 hover:text-red-400 uppercase tracking-widest transition-colors"
+                  className="text-[10px] font-mono text-white/20 hover:text-white uppercase tracking-widest transition-colors"
                 >
-                  [ PURGE_ARCHIVE ]
+                  [ HIDE_ARCHIVE ]
                 </button>
                 <span className="text-[10px] font-mono text-white/40 uppercase tracking-widest">
-                  Stored Locally: {history.length} UNITS
+                  Public Storage: {history.length} UNITS
                 </span>
               </div>
             </div>
@@ -424,7 +458,7 @@ export default function App() {
                       referrerPolicy="no-referrer"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-3">
-                      <p className="text-[8px] font-mono text-cyber-green truncate">{item.config}</p>
+                      <p className="text-[8px] font-mono text-cyber-green truncate">{item.config || 'ARCHIVED_VISION'}</p>
                     </div>
                   </motion.div>
                 ))}
@@ -436,7 +470,7 @@ export default function App() {
         {historyLoading && (
           <div className="w-full mb-16 flex items-center justify-center py-12 border border-dashed border-white/10 rounded-3xl">
             <RefreshCw className="text-cyber-cyan animate-spin mr-3" size={16} />
-            <span className="font-mono text-[10px] text-white/40 uppercase tracking-widest">Syncing Local Archive...</span>
+            <span className="font-mono text-[10px] text-white/40 uppercase tracking-widest">Syncing Global Archive...</span>
           </div>
         )}
 
