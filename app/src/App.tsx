@@ -34,6 +34,7 @@ export default function App() {
   const [detailLevel, setDetailLevel] = useState<DetailLevel>('Ultra-Detailed');
   const [colorPalette, setColorPalette] = useState<ColorPalette>('Neon Green & Purple');
   const [customText, setCustomText] = useState<string>('EID MUBARAK 2026');
+  const [yourName, setYourName] = useState<string>('YH-DEV');
 
   const [historyLoading, setHistoryLoading] = useState(true);
  
@@ -143,13 +144,14 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const configStr = `${subgenre} | ${detailLevel} | ${colorPalette} | "${customText}"`;
+      const configStr = `${subgenre} | ${detailLevel} | ${colorPalette} | "${customText}" | by "${yourName}"`;
       const prompt = `A futuristic 2026 Eid al-Fitr celebration in a high-tech city. 
         Style: ${subgenre}. 
         Detail Level: ${detailLevel}. 
         Color Palette: ${colorPalette}. 
         Visuals: Neon glowing mosques with holographic crescent moons, people wearing modern modest fashion with tech accents. 
         MANDATORY: Include a prominent, glowing holographic neon sign or digital billboard in the scene that clearly displays the text: "${customText}". 
+        MANDATORY: Place this smaller signature text directly below it: "${yourName}".
         Cinematic wide shot, cyberpunk aesthetic, high-tech atmosphere.`;
       
       const response = await genAI.models.generateContent({
@@ -201,7 +203,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [subgenre, detailLevel, colorPalette, customText, loadGlobalData]);
+  }, [subgenre, detailLevel, colorPalette, customText, yourName, loadGlobalData]);
 
   return (
     <div className="min-h-screen bg-cyber-bg overflow-x-hidden selection:bg-cyber-green selection:text-black">
@@ -299,6 +301,14 @@ export default function App() {
                 placeholder="Enter text..."
                 className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-cyber-green focus:outline-none focus:border-cyber-green transition-all"
               />
+
+              <input
+                type="text"
+                value={yourName}
+                onChange={(e) => setYourName(e.target.value)}
+                placeholder="Your name..."
+                className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-cyber-green focus:outline-none focus:border-cyber-green transition-all"
+              />
               <p className="text-[9px] text-white/30 font-mono italic">Text will be integrated as a holographic sign.</p>
             </div>
 
@@ -369,6 +379,7 @@ export default function App() {
                   >
                     <p className="text-[10px] font-mono text-cyber-green uppercase tracking-widest mb-1">Signal Detected</p>
                     <p className="text-xl font-display font-bold text-white cyber-glow-green">{customText}</p>
+                    <p className="text-[11px] font-mono text-cyber-cyan mt-1">{yourName}</p>
                   </motion.div>
                 </div>
               </div>

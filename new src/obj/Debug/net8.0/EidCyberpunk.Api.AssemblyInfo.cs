@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EidCyberpunk.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+48fdea937cbe2c8d1669e805eb463d4b6387c1e2")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+79a76b1735eed52462506025d4053982a01fb721")]
 [assembly: System.Reflection.AssemblyProductAttribute("EidCyberpunk.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EidCyberpunk.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
